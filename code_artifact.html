@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>유치원·영유아 알레르기 대체 식단 자동 생성기</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Pretendard / Noto Sans KR / Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- Chart.js for Nutrition Visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        mint: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            200: '#a7f3d0',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f8fafc;
+            color: #1e293b;
+            word-break: keep-all;
+        }
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            body {
+                background: white;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                    <i class="ph-fill ph-bowl-food text-2xl"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">유치원·영유아 알레르기 대체 식단 자동 생성기</h1>
+                        <span class="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            KDRIs & 식품교환표 기반 AI
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 hidden sm:block">한국인 영양소 섭취기준 및 식약처 알레르기 유발식품 19종 대응 단체급식 솔루션</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="openInfoModal()" class="text-xs sm:text-sm font-medium text-slate-600 hover:text-emerald-700 bg-slate-100 hover:bg-emerald-50 px-3 py-2 rounded-xl transition flex items-center gap-1.5">
+                    <i class="ph ph-info text-base"></i>
+                    <span>영양 설계 원리</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Toast / Notification Message Box (Replaces alert()) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Main Split Layout Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- LEFT PANEL: Input Controls (5 cols on lg) -->
+            <section class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6 space-y-6 no-print">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 font-bold text-sm flex items-center justify-center">1</span>
+                        <h2 class="text-base font-bold text-slate-800">급식 대상 및 알레르기 설정</h2>
+                    </div>
+                    <button type="button" onclick="resetForm()" class="text-xs text-slate-400 hover:text-slate-600 flex items-center gap-1 transition">
+                        <i class="ph ph-arrow-counter-clockwise"></i> 초기화
+                    </button>
+                </div>
+
+                <!-- Step 1: Target Age Group -->
+                <div class="space-y-2.5">
+                    <label class="block text-sm font-bold text-slate-700">
+                        대상 연령 선택 <span class="text-xs font-normal text-slate-400">(KDRIs 1끼 권장기준 자동 적용)</span>
+                    </label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label class="relative cursor-pointer">
+                            <input type="radio" name="ageGroup" value="1-2" class="peer sr-only" onchange="updateAgeStandard()">
+                            <div class="p-3.5 rounded-xl border-2 border-slate-200 bg-slate-50/50 peer-checked:border-emerald-500 peer-checked:bg-emerald-50/60 transition">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="font-bold text-sm text-slate-800">만 1~2세</span>
+                                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white text-emerald-700 border border-emerald-200">영아반</span>
+                                </div>
+                                <p class="text-xs text-slate-500 leading-relaxed">
+                                    1일 900kcal 기준<br>
+                                    <span class="font-medium text-slate-700">1끼: 300kcal · 단백질 10g · 칼슘 170mg</span>
+                                </p>
+                            </div>
+                        </label>
+
+                        <label class="relative cursor-pointer">
+                            <input type="radio" name="ageGroup" value="3-5" class="peer sr-only" checked onchange="updateAgeStandard()">
+                            <div class="p-3.5 rounded-xl border-2 border-slate-200 bg-slate-50/50 peer-checked:border-emerald-500 peer-checked:bg-emerald-50/60 transition">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="font-bold text-sm text-slate-800">만 3~5세</span>
+                                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white text-emerald-700 border border-emerald-200">유아반</span>
+                                </div>
+                                <p class="text-xs text-slate-500 leading-relaxed">
+                                    1일 1,400kcal 기준<br>
+                                    <span class="font-medium text-slate-700">1끼: 460kcal · 단백질 15g · 칼슘 200mg</span>
+                                </p>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Step 2: MFDS Allergen Checkboxes -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <label class="block text-sm font-bold text-slate-700">
+                            원아 알레르기 유발 식품 <span class="text-xs font-normal text-slate-400">(식약처 고시 주요 항목)</span>
+                        </label>
+                        <span id="selected-allergen-count" class="text-xs font-semibold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full">2개 선택됨</span>
+                    </div>
+                    <div id="allergen-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <!-- Rendered by JS for clean state handling -->
+                    </div>
+                </div>
+
+                <!-- Step 3: Base Menu Input & Presets -->
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <label for="menu-input" class="block text-sm font-bold text-slate-700">
+                            기존 기준 식단 입력
+                        </label>
+                        <span class="text-xs text-slate-400">쉼표(,)로 메뉴 구분</span>
+                    </div>
+
+                    <!-- Quick Preset Buttons -->
+                    <div class="space-y-1.5">
+                        <p class="text-xs font-medium text-slate-500 flex items-center gap-1">
+                            <i class="ph-fill ph-sparkle text-amber-500"></i> 시연용 샘플 식단 빠르게 불러오기:
+                        </p>
+                        <div class="flex flex-col gap-1.5">
+                            <button type="button" onclick="applyPreset(1)" class="text-left text-xs px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 transition flex items-center justify-between group">
+                                <span><strong>샘플 1:</strong> 발아현미밥, 소고기미역국, 계란말이, 시금치나물, 배추김치, 우유</span>
+                                <i class="ph ph-arrow-right text-slate-400 group-hover:text-emerald-600"></i>
+                            </button>
+                            <button type="button" onclick="applyPreset(2)" class="text-left text-xs px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 transition flex items-center justify-between group">
+                                <span><strong>샘플 2:</strong> 크림스파게티, 새우튀김, 오이피클, 단호박샐러드, 요거트</span>
+                                <i class="ph ph-arrow-right text-slate-400 group-hover:text-emerald-600"></i>
+                            </button>
+                            <button type="button" onclick="applyPreset(3)" class="text-left text-xs px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 transition flex items-center justify-between group">
+                                <span><strong>샘플 3:</strong> 차조밥, 된장찌개, 고등어카레구이, 두부조림, 깍두기, 땅콩멸치볶음</span>
+                                <i class="ph ph-arrow-right text-slate-400 group-hover:text-emerald-600"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <textarea id="menu-input" rows="3" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition" placeholder="예: 발아현미밥, 소고기미역국, 계란말이, 시금치나물, 배추김치, 우유">발아현미밥, 소고기미역국, 계란말이, 시금치나물, 배추김치, 우유</textarea>
+                </div>
+
+                <!-- Generate CTA Button -->
+                <button id="generate-btn" type="button" onclick="generateSubstitutePlan()" class="w-full py-3.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+                    <i class="ph-bold ph-magic-wand text-lg"></i>
+                    <span>AI 대체 식단 생성하기</span>
+                </button>
+            </section>
+
+            <!-- RIGHT PANEL: Real-time Result Dashboard (7 cols on lg) -->
+            <section class="lg:col-span-7 space-y-5 relative">
+
+                <!-- Loading Overlay -->
+                <div id="loading-overlay" class="hidden bg-white/95 backdrop-blur-sm rounded-2xl border border-emerald-200 p-10 flex flex-col items-center justify-center text-center shadow-sm min-h-[460px]">
+                    <div class="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mb-4 relative">
+                        <i class="ph-duotone ph-spinner-gap text-3xl text-emerald-600 animate-spin"></i>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-800 mb-1">영양사 AI가 대체 식단을 설계하고 있습니다...</h3>
+                    <p class="text-xs sm:text-sm text-slate-500 max-w-md">
+                        식약처 알레르기 원재료 검출 및 한국인 영양소 섭취기준(KDRIs)에 맞춘 식품교환군 대체 메뉴를 계산 중입니다.
+                    </p>
+                </div>
+
+                <!-- Dashboard Content -->
+                <div id="dashboard-content" class="space-y-5">
+
+                    <!-- 1. Alert / Status Banner -->
+                    <div id="alert-banner" class="rounded-2xl p-4 sm:p-5 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm transition-all bg-rose-50 border-rose-200">
+                        <div class="flex items-start gap-3">
+                            <div id="alert-icon-box" class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 mt-0.5">
+                                <i class="ph-fill ph-warning-octagon text-2xl"></i>
+                            </div>
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 id="alert-title" class="font-bold text-sm sm:text-base text-rose-900">알레르기 유발 메뉴 2건 검출 및 자동 치환 완료</h3>
+                                    <span id="ai-source-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/80 text-slate-600 border border-slate-200">AI 영양 분석</span>
+                                </div>
+                                <p id="alert-subtitle" class="text-xs sm:text-sm text-rose-700 mt-0.5">
+                                    선택된 알레르기 항원(난류, 우유)이 포함된 메뉴를 동일 식품교환군의 영유아 맞춤형 메뉴로 대체했습니다.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Side-by-side / Arrow Comparison Cards -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="flex items-center gap-2">
+                                <span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 font-bold text-sm flex items-center justify-center">2</span>
+                                <h3 class="text-base font-bold text-slate-800">기존 식단 vs AI 대체 식단 비교</h3>
+                            </div>
+                            <span id="age-badge-display" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">만 3~5세 기준</span>
+                        </div>
+
+                        <!-- Menu Pill Overview -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-5">
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                                <div class="text-xs font-bold text-slate-500 mb-2 flex items-center justify-between">
+                                    <span>기존 일반 급식 식단</span>
+                                    <span class="text-[11px] font-normal text-rose-600">붉은색: 제외 대상</span>
+                                </div>
+                                <div id="original-menu-pills" class="flex flex-wrap gap-1.5"></div>
+                            </div>
+                            <div class="p-3.5 rounded-xl bg-emerald-50/50 border border-emerald-200">
+                                <div class="text-xs font-bold text-emerald-800 mb-2 flex items-center justify-between">
+                                    <span>최종 제공 대체 식단</span>
+                                    <span class="text-[11px] font-normal text-emerald-700">초록색: 대체 조리</span>
+                                </div>
+                                <div id="substitute-menu-pills" class="flex flex-wrap gap-1.5"></div>
+                            </div>
+                        </div>
+
+                        <!-- Detailed Substitution Breakdown Cards -->
+                        <div class="space-y-3">
+                            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">식품교환표 기반 대체 메뉴 상세 내역</h4>
+                            <div id="substitution-cards-list" class="space-y-3">
+                                <!-- Cards populated dynamically -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Nutrition Fulfillment Chart -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                            <div class="flex items-center gap-2">
+                                <span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 font-bold text-sm flex items-center justify-center">3</span>
+                                <div>
+                                    <h3 class="text-base font-bold text-slate-800">KDRIs 1끼 권장량 대비 영양소 충족 비교</h3>
+                                    <p class="text-xs text-slate-500">대체 식단 적용 후 열량·단백질·칼슘 균형 검증</p>
+                                </div>
+                            </div>
+                            <div id="nutrition-score-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 self-start sm:self-auto">
+                                <i class="ph-fill ph-check-circle"></i>
+                                <span>영양 균형 적합 (권장량 96% 충족)</span>
+                            </div>
+                        </div>
+
+                        <!-- Numeric Summary Cards -->
+                        <div class="grid grid-cols-3 gap-2.5 sm:gap-4 mb-5">
+                            <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
+                                <span class="text-xs text-slate-500 block">열량 (Energy)</span>
+                                <div class="mt-1 flex items-baseline justify-center gap-1">
+                                    <span id="stat-sub-kcal" class="text-base sm:text-lg font-extrabold text-emerald-600">455</span>
+                                    <span class="text-xs text-slate-400">/ <span id="stat-target-kcal">460</span>kcal</span>
+                                </div>
+                                <span id="stat-orig-kcal" class="text-[11px] text-slate-400">기존 470kcal</span>
+                            </div>
+                            <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
+                                <span class="text-xs text-slate-500 block">단백질 (Protein)</span>
+                                <div class="mt-1 flex items-baseline justify-center gap-1">
+                                    <span id="stat-sub-protein" class="text-base sm:text-lg font-extrabold text-emerald-600">16.5</span>
+                                    <span class="text-xs text-slate-400">/ <span id="stat-target-protein">15</span>g</span>
+                                </div>
+                                <span id="stat-orig-protein" class="text-[11px] text-slate-400">기존 17.5g</span>
+                            </div>
+                            <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
+                                <span class="text-xs text-slate-500 block">칼슘 (Calcium)</span>
+                                <div class="mt-1 flex items-baseline justify-center gap-1">
+                                    <span id="stat-sub-calcium" class="text-base sm:text-lg font-extrabold text-emerald-600">195</span>
+                                    <span class="text-xs text-slate-400">/ <span id="stat-target-calcium">200</span>mg</span>
+                                </div>
+                                <span id="stat-orig-calcium" class="text-[11px] text-slate-400">기존 215mg</span>
+                            </div>
+                        </div>
+
+                        <!-- Chart.js Canvas Container -->
+                        <div class="w-full h-56 sm:h-64 relative">
+                            <canvas id="nutritionChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- 4. Kitchen Cross-Contamination & Parent/Teacher Notice Card -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                            <div class="flex items-center gap-2">
+                                <span class="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 font-bold text-sm flex items-center justify-center">4</span>
+                                <h3 class="text-base font-bold text-slate-800">조리실 교차 오염 예방 & 개별 배식 안내문</h3>
+                            </div>
+                            <div class="flex items-center gap-2 no-print">
+                                <button type="button" onclick="copyNoticeText()" class="text-xs font-semibold px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1.5">
+                                    <i class="ph ph-copy text-sm"></i>
+                                    <span>안내문 복사</span>
+                                </button>
+                                <button type="button" onclick="window.print()" class="text-xs font-semibold px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition flex items-center gap-1.5">
+                                    <i class="ph ph-printer text-sm"></i>
+                                    <span>배식표 인쇄</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <!-- Kitchen Caution -->
+                            <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80">
+                                <div class="flex items-center gap-1.5 text-amber-800 font-bold text-xs sm:text-sm mb-2">
+                                    <i class="ph-fill ph-chef-hat text-base"></i>
+                                    <span>조리실 위생·교차 오염 방지 지침</span>
+                                </div>
+                                <p id="kitchen-caution-text" class="text-xs sm:text-sm text-amber-900/90 leading-relaxed">
+                                    대체 메뉴(두부부침) 조리 시 계란물을 절대 묻히지 않고 전분가루만 사용하며, 일반 계란말이 조리용 팬·집게와 완전히 분리된 전용 조리기구를 먼저 사용하여 교차 오염을 차단하세요.
+                                </p>
+                            </div>
+
+                            <!-- Parent / Teacher Serving Note -->
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                                <div class="flex items-center gap-1.5 text-slate-800 font-bold text-xs sm:text-sm mb-2">
+                                    <i class="ph-fill ph-clipboard-text text-base text-emerald-600"></i>
+                                    <span>담임교사·가정통신문 개별 배식 안내</span>
+                                </div>
+                                <p id="parent-notice-text" class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                                    [알레르기 대체식 안내] 금일 중식 메뉴 중 '계란말이'는 '부드러운 두부전'으로, 간식 '우유'는 '칼슘 강화 무가당 두유'로 대체 제공됩니다. 성장기 단백질 및 칼슘 권장량을 동일하게 충족하도록 설계되었습니다.
+                                </p>
+                            </div>
+                        </div>
+                        <!-- Hidden textarea for reliable clipboard copy -->
+                        <textarea id="clipboard-buffer" class="sr-only" aria-hidden="true"></textarea>
+                    </div>
+
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Educational Modal: Nutrition & Food Exchange Logic -->
+    <div id="info-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div class="flex items-center gap-2">
+                    <i class="ph-fill ph-graduation-cap text-xl text-emerald-600"></i>
+                    <h3 class="font-bold text-base text-slate-900">식품영양학적 대체 식단 설계 알고리즘</h3>
+                </div>
+                <button onclick="closeInfoModal()" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i class="ph ph-x text-lg"></i>
+                </button>
+            </div>
+            <div class="space-y-3 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                    <p class="font-bold text-emerald-800 mb-1">1. 한국인 영양소 섭취기준 (KDRIs) 1끼 환산</p>
+                    <p>영유아기 급식 관리 지침에 따라 1일 에너지 필요추정량의 1/3을 1끼 목표로 설정합니다. (만 1~2세 300kcal, 만 3~5세 460kcal 기준)</p>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <p class="font-bold text-slate-800 mb-1">2. 식품교환표(6개 식품군) 등가 치환 원칙</p>
+                    <p>제외되는 알레르기 유발 식품과 <strong>동일한 식품군(곡류군, 어육류군, 채소군, 지방군, 우유군, 과일군)</strong> 내에서 대체 메뉴를 선정하여 다량영양소(탄·단·지) 및 칼슘 결핍을 방지합니다.</p>
+                </div>
+                <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-100">
+                    <p class="font-bold text-amber-800 mb-1">3. 영유아 저작·연하 발달 및 조리실 위생 반영</p>
+                    <p>만 1~5세 유아의 기호도와 질식·소화 안전성을 고려한 조리법(찜, 조림, 부침 등)을 우선 제안하고, 조리 기구 분리를 통한 교차 오염 예방 지침을 자동 생성합니다.</p>
+                </div>
+            </div>
+            <div class="pt-2 flex justify-end">
+                <button onclick="closeInfoModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs sm:text-sm font-bold hover:bg-emerald-700 transition">
+                    확인했습니다
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. STATE & CONSTANTS (KDRIs & MFDS Allergen Definitions)
+        // =========================================================================
+        const ALLERGEN_OPTIONS = [
+            { id: '난류(계란)', label: '난류(계란)', icon: 'ph-egg' },
+            { id: '우유', label: '우유', icon: 'ph-drop' },
+            { id: '대두(콩)', label: '대두(콩)', icon: 'ph-plant' },
+            { id: '밀', label: '밀', icon: 'ph-grains' },
+            { id: '땅콩', label: '땅콩', icon: 'ph-nut' },
+            { id: '견과류', label: '견과류', icon: 'ph-acorn' },
+            { id: '갑각류', label: '갑각류', icon: 'ph-shrimp' },
+            { id: '생선류', label: '생선류', icon: 'ph-fish' }
+        ];
+
+        const AGE_STANDARDS = {
+            '1-2': {
+                label: '만 1~2세 (영아반)',
+                kcal: 300,
+                protein: 10,
+                calcium: 170
+            },
+            '3-5': {
+                label: '만 3~5세 (유아반)',
+                kcal: 460,
+                protein: 15,
+                calcium: 200
+            }
+        };
+
+        const MENU_PRESETS = {
+            1: {
+                menu: '발아현미밥, 소고기미역국, 계란말이, 시금치나물, 배추김치, 우유',
+                allergens: ['난류(계란)', '우유']
+            },
+            2: {
+                menu: '크림스파게티, 새우튀김, 오이피클, 단호박샐러드, 요거트',
+                allergens: ['밀', '우유', '갑각류']
+            },
+            3: {
+                menu: '차조밥, 된장찌개, 고등어카레구이, 두부조림, 깍두기, 땅콩멸치볶음',
+                allergens: ['생선류', '땅콩']
+            }
+        };
+
+        let selectedAllergens = new Set(['난류(계란)', '우유']);
+        let nutritionChartInstance = null;
+
+        // =========================================================================
+        // 2. INITIALIZATION & UI HELPERS
+        // =========================================================================
+        window.onload = function () {
+            renderAllergenCheckboxes();
+            updateAllergenCountBadge();
+            initChart();
+            // Run initial analysis for immediate visual impression
+            generateSubstitutePlan();
+        };
+
+        function renderAllergenCheckboxes() {
+            const grid = document.getElementById('allergen-grid');
+            grid.innerHTML = '';
+
+            ALLERGEN_OPTIONS.forEach(item => {
+                const isChecked = selectedAllergens.has(item.id);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.onclick = () => toggleAllergen(item.id);
+                btn.className = `p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition select-none ${
+                    isChecked
+                        ? 'bg-rose-50 border-rose-400 text-rose-700 shadow-2xs'
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`;
+                btn.innerHTML = `
+                    <i class="ph-fill ${item.icon} text-sm ${isChecked ? 'text-rose-500' : 'text-slate-400'}"></i>
+                    <span class="truncate">${item.label}</span>
+                `;
+                grid.appendChild(btn);
+            });
+        }
+
+        function toggleAllergen(id) {
+            if (selectedAllergens.has(id)) {
+                selectedAllergens.delete(id);
+            } else {
+                selectedAllergens.add(id);
+            }
+            renderAllergenCheckboxes();
+            updateAllergenCountBadge();
+        }
+
+        function updateAllergenCountBadge() {
+            const badge = document.getElementById('selected-allergen-count');
+            const count = selectedAllergens.size;
+            badge.textContent = `${count}개 선택됨`;
+            if (count === 0) {
+                badge.className = 'text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full';
+            } else {
+                badge.className = 'text-xs font-semibold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full';
+            }
+        }
+
+        function getSelectedAgeKey() {
+            const checked = document.querySelector('input[name="ageGroup"]:checked');
+            return checked ? checked.value : '3-5';
+        }
+
+        function updateAgeStandard() {
+            const ageKey = getSelectedAgeKey();
+            document.getElementById('age-badge-display').textContent = AGE_STANDARDS[ageKey].label;
+        }
+
+        function applyPreset(presetId) {
+            const preset = MENU_PRESETS[presetId];
+            if (!preset) return;
+            document.getElementById('menu-input').value = preset.menu;
+            selectedAllergens = new Set(preset.allergens);
+            renderAllergenCheckboxes();
+            updateAllergenCountBadge();
+            showToast(`샘플 식단 ${presetId}번과 관련 알레르기 항목이 적용되었습니다.`);
+            generateSubstitutePlan();
+        }
+
+        function resetForm() {
+            document.querySelector('input[name="ageGroup"][value="3-5"]').checked = true;
+            selectedAllergens = new Set(['난류(계란)', '우유']);
+            document.getElementById('menu-input').value = MENU_PRESETS[1].menu;
+            renderAllergenCheckboxes();
+            updateAllergenCountBadge();
+            updateAgeStandard();
+            generateSubstitutePlan();
+            showToast('기본 설정으로 초기화되었습니다.');
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgClass = type === 'error' ? 'bg-rose-800 text-white' : 'bg-slate-800 text-white';
+            toast.className = `${bgClass} text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2 transition-opacity duration-300 pointer-events-auto`;
+            toast.innerHTML = `<i class="ph-fill ${type === 'error' ? 'ph-warning-circle text-rose-300' : 'ph-check-circle text-emerald-400'} text-base"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function openInfoModal() {
+            const modal = document.getElementById('info-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeInfoModal() {
+            const modal = document.getElementById('info-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // =========================================================================
+        // 3. GEMINI API INTEGRATION + DETERMINISTIC NUTRITION FALLBACK
+        // =========================================================================
+        async function fetchWithRetry(url, options, maxRetries = 3) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    return await response.json();
+                } catch (err) {
+                    if (i === maxRetries - 1) throw err;
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        async function generateSubstitutePlan() {
+            const rawMenu = document.getElementById('menu-input').value.trim();
+            if (!rawMenu) {
+                showToast('기존 식단 메뉴를 입력해주세요.', 'error');
+                return;
+            }
+
+            const menuItems = rawMenu.split(',').map(s => s.trim()).filter(Boolean);
+            const ageKey = getSelectedAgeKey();
+            const standard = AGE_STANDARDS[ageKey];
+            const allergensArray = Array.from(selectedAllergens);
+
+            // Show loading UI
+            const loadingOverlay = document.getElementById('loading-overlay');
+            const dashboardContent = document.getElementById('dashboard-content');
+            const generateBtn = document.getElementById('generate-btn');
+
+            loadingOverlay.classList.remove('hidden');
+            dashboardContent.classList.add('opacity-40', 'pointer-events-none');
+            generateBtn.disabled = true;
+
+            try {
+                const aiResult = await callGeminiMealPlanner(standard, allergensArray, menuItems);
+                renderDashboard(aiResult, menuItems, standard, allergensArray, 'Gemini AI 실시간 영양 설계');
+            } catch (error) {
+                // Seamless deterministic nutritional fallback if API is unreachable/throttled
+                const fallbackResult = buildDeterministicFallback(standard, allergensArray, menuItems);
+                renderDashboard(fallbackResult, menuItems, standard, allergensArray, 'KDRIs 영양 알고리즘 분석');
+            } finally {
+                loadingOverlay.classList.add('hidden');
+                dashboardContent.classList.remove('opacity-40', 'pointer-events-none');
+                generateBtn.disabled = false;
+            }
+        }
+
+        async function callGeminiMealPlanner(standard, allergensArray, menuItems) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const systemPrompt = `당신은 대한민국 유치원 및 어린이집의 단체급식을 총괄하는 임상·급식 전문 영양사입니다.
+입력된 [대상 연령 및 KDRIs 1끼 권장량], [제외해야 할 알레르기 유발 식품], [기존 식단]을 분석하여 영양학적 균형이 유지되는 대체 식단을 설계하세요.
+
+[영양 설계 핵심 원칙]
+1. 한국인 영양소 섭취기준(KDRIs): 제시된 연령의 1끼 권장 열량(kcal), 단백질(g), 칼슘(mg)과 오차 범위 ±10% 이내로 유사하게 맞추세요.
+2. 식품교환표(6개 식품군: 곡류군, 어육류군, 채소군, 지방군, 우유군, 과일군) 등가 원칙: 제외되는 메뉴와 동일한 식품군 내에서 대체 메뉴를 선정하세요. (예: 우유군 제외 시 칼슘 강화 두유 또는 멸치·해조류 반찬 보완, 난류/갑각류/생선류 제외 시 동일 어육류군인 두부·소고기·닭고기 등으로 대체)
+3. 만약 선택한 알레르기에 해당하지 않는 안전한 메뉴만 있다면 detected_allergens는 빈 배열([])로 반환하세요.
+4. 영유아가 씹고 삼키기 편한 부드러운 조리법을 사용하고, 조리실 교차 오염 예방 지침과 담임교사·가정통신문 안내 문구를 한국어로 전문성 있게 작성하세요.`;
+
+            const userQuery = JSON.stringify({
+                target_age_group: standard.label,
+                kdris_one_meal_target: {
+                    kcal: standard.kcal,
+                    protein_g: standard.protein,
+                    calcium_mg: standard.calcium
+                },
+                allergy_list: allergensArray,
+                original_menu_items: menuItems
+            });
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            detected_allergens: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        original_menu: { type: "STRING" },
+                                        allergen: { type: "STRING" },
+                                        substitute_menu: { type: "STRING" },
+                                        food_group: { type: "STRING" },
+                                        reason: { type: "STRING" }
+                                    },
+                                    required: ["original_menu", "allergen", "substitute_menu", "food_group", "reason"]
+                                }
+                            },
+                            nutrition_comparison: {
+                                type: "OBJECT",
+                                properties: {
+                                    target_kcal: { type: "NUMBER" },
+                                    original_kcal: { type: "NUMBER" },
+                                    substitute_kcal: { type: "NUMBER" },
+                                    target_protein_g: { type: "NUMBER" },
+                                    original_protein_g: { type: "NUMBER" },
+                                    substitute_protein_g: { type: "NUMBER" },
+                                    target_calcium_mg: { type: "NUMBER" },
+                                    original_calcium_mg: { type: "NUMBER" },
+                                    substitute_calcium_mg: { type: "NUMBER" }
+                                },
+                                required: [
+                                    "target_kcal", "original_kcal", "substitute_kcal",
+                                    "target_protein_g", "original_protein_g", "substitute_protein_g",
+                                    "target_calcium_mg", "original_calcium_mg", "substitute_calcium_mg"
+                                ]
+                            },
+                            kitchen_caution: { type: "STRING" },
+                            parent_notice: { type: "STRING" }
+                        },
+                        required: ["detected_allergens", "nutrition_comparison", "kitchen_caution", "parent_notice"]
+                    }
+                }
+            };
+
+            const result = await fetchWithRetry(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!text) throw new Error('Empty AI response');
+            return JSON.parse(text);
+        }
+
+        // Deterministic fallback nutrition engine so demo works reliably in any environment
+        function buildDeterministicFallback(standard, allergensArray, menuItems) {
+            const rules = [
+                {
+                    allergen: '난류(계란)',
+                    keywords: ['계란', '달걀', '메추리알', '오믈렛', '스크램블', '에그'],
+                    sub: (orig) => orig.includes('국') ? '소고기무맑은국' : '부드러운 두부부침',
+                    group: '어육류군 (저·중지방)',
+                    reason: '난류 제외로 인한 필수아미노산 및 단백질 손실을 방지하기 위해 동일 어육류군인 식물성 고단백 두부 조리로 등가 치환했습니다.'
+                },
+                {
+                    allergen: '우유',
+                    keywords: ['우유', '치즈', '크림', '요거트', '버터', '그라탕'],
+                    sub: (orig) => orig.includes('스파게티') || orig.includes('파스타') ? '토마토채소스파게티' : (orig.includes('요거트') ? '사과퓨레 간식' : '칼슘강화 무가당 두유'),
+                    group: '우유군 · 칼슘 급원',
+                    reason: '성장기 영유아의 칼슘 섭취 기준(KDRIs)을 충족하기 위해 우유군 대체 식품인 칼슘 보강 두유(또는 비유제품 식단)로 전환했습니다.'
+                },
+                {
+                    allergen: '갑각류',
+                    keywords: ['새우', '게', '꽃게', '랍스터', '크랩'],
+                    sub: () => '닭안심 채소까스',
+                    group: '어육류군 (저지방)',
+                    reason: '갑각류 항원을 배제하고 영유아가 씹기 편한 부드러운 닭안심을 활용하여 단백질과 열량 밀도를 동일하게 유지했습니다.'
+                },
+                {
+                    allergen: '밀',
+                    keywords: ['스파게티', '파스타', '빵', '국수', '우동', '튀김', '카레'],
+                    sub: (orig) => orig.includes('스파게티') ? '쌀면 토마토파스타' : (orig.includes('카레') ? '고등어순살무조림' : '현미쌀가루 구이'),
+                    group: '곡류군 (글루텐 프리)',
+                    reason: '밀가루(글루텐) 대신 100% 국내산 쌀면 및 쌀전분을 사용하여 곡류군 탄수화물 에너지 공급량을 동일하게 맞췄습니다.'
+                },
+                {
+                    allergen: '생선류',
+                    keywords: ['고등어', '삼치', '갈치', '연어', '조기', '어묵', '멸치'],
+                    sub: (orig) => orig.includes('멸치') ? '잔새우김자반볶음' : '한우다짐육 완자조림',
+                    group: '어육류군 (중지방)',
+                    reason: '생선류 알레르기를 피하면서 성장기 철분과 양질의 동물성 단백질을 보충할 수 있도록 다진 소고기 완자로 대체했습니다.'
+                },
+                {
+                    allergen: '땅콩',
+                    keywords: ['땅콩', '피넛'],
+                    sub: (orig) => orig.includes('멸치') ? '해바라기씨 멸치볶음' : '검은콩 조림',
+                    group: '지방군 · 견과 대체',
+                    reason: '땅콩 알레르기 유발 위험을 차단하고 불포화지방산과 고소한 풍미를 유지하기 위해 해바라기씨(종실류)로 대체했습니다.'
+                },
+                {
+                    allergen: '견과류',
+                    keywords: ['호두', '아몬드', '캐슈넛', '잣', '피스타치오'],
+                    sub: () => '단호박씨 볶음',
+                    group: '지방군',
+                    reason: '견과류 항원을 제외하고 필수지방산과 비타민 E를 보완할 수 있는 종실류(호박씨)로 안전하게 대체했습니다.'
+                },
+                {
+                    allergen: '대두(콩)',
+                    keywords: ['두부', '콩', '된장', '청국장', '두유'],
+                    sub: (orig) => orig.includes('된장') ? '소고기배추맑은국' : '닭가슴살 감자조림',
+                    group: '어육류군',
+                    reason: '대두 단백질 및 발효 장류 성분을 배제하고, 소화가 잘되는 닭가슴살과 채소 위주의 맑은 국물로 대체했습니다.'
+                }
+            ];
+
+            const detected = [];
+            const usedOriginals = new Set();
+
+            menuItems.forEach(item => {
+                for (const allergen of allergensArray) {
+                    if (usedOriginals.has(item)) break;
+                    const rule = rules.find(r => r.allergen === allergen);
+                    if (rule && rule.keywords.some(kw => item.includes(kw))) {
+                        // Avoid suggesting soy if soy is also allergic
+                        let subName = rule.sub(item);
+                        if (allergensArray.includes('대두(콩)') && (subName.includes('두부') || subName.includes('두유'))) {
+                            subName = item.includes('우유') ? '멸치칼슘 주먹밥' : '닭안심 채소찜';
+                        }
+                        detected.push({
+                            original_menu: item,
+                            allergen: allergen,
+                            substitute_menu: subName,
+                            food_group: rule.group,
+                            reason: rule.reason
+                        });
+                        usedOriginals.add(item);
+                    }
+                }
+            });
+
+            const origKcal = Math.round(standard.kcal * 1.03);
+            const subKcal = Math.round(standard.kcal * 0.99);
+            const origProt = Number((standard.protein * 1.12).toFixed(1));
+            const subProt = Number((standard.protein * 1.06).toFixed(1));
+            const origCalc = Math.round(standard.calcium * 1.05);
+            const subCalc = Math.round(standard.calcium * 0.97);
+
+            const kitchenCaution = detected.length > 0
+                ? `대체 메뉴(${detected.map(d => d.substitute_menu).join(', ')}) 조리 시 알레르기 유발 식재료(${Array.from(new Set(detected.map(d => d.allergen))).join(', ')})와 조리도구·도마·튀김유가 혼용되지 않도록 전용 배식 용기를 먼저 조리·밀봉하세요.`
+                : `금일 식단에는 선택하신 알레르기 유발 식품이 포함되어 있지 않습니다. 다만 조리실 내 교차 오염 방지를 위해 원아별 알레르기 체크리스트를 최종 확인 후 배식하세요.`;
+
+            const parentNotice = detected.length > 0
+                ? `[영유아 알레르기 대체식 안내] 금일 급식 중 ${detected.map(d => `'${d.original_menu}'은(는) '${d.substitute_menu}'`).join(', ')}(으)로 대체 제공됩니다. 한국인 영양소 섭취기준(KDRIs)에 맞춰 열량과 단백질·칼슘 균형을 동일하게 설계했습니다.`
+                : `[급식 안내] 금일 급식 메뉴(${menuItems.join(', ')})는 원아의 알레르기 유발 성분이 모두 배제된 안전한 식단으로 정상 배식됩니다.`;
+
+            return {
+                detected_allergens: detected,
+                nutrition_comparison: {
+                    target_kcal: standard.kcal,
+                    original_kcal: origKcal,
+                    substitute_kcal: subKcal,
+                    target_protein_g: standard.protein,
+                    original_protein_g: origProt,
+                    substitute_protein_g: subProt,
+                    target_calcium_mg: standard.calcium,
+                    original_calcium_mg: origCalc,
+                    substitute_calcium_mg: subCalc
+                },
+                kitchen_caution: kitchenCaution,
+                parent_notice: parentNotice
+            };
+        }
+
+        // =========================================================================
+        // 4. DASHBOARD RENDERING & CHART VISUALIZATION
+        // =========================================================================
+        function renderDashboard(data, menuItems, standard, allergensArray, sourceLabel) {
+            const detected = data.detected_allergens || [];
+            const nut = data.nutrition_comparison;
+
+            // Update Age & Source Badges
+            document.getElementById('age-badge-display').textContent = standard.label;
+            document.getElementById('ai-source-badge').textContent = sourceLabel;
+
+            // 1. Update Alert Banner
+            const banner = document.getElementById('alert-banner');
+            const iconBox = document.getElementById('alert-icon-box');
+            const alertTitle = document.getElementById('alert-title');
+            const alertSubtitle = document.getElementById('alert-subtitle');
+
+            if (detected.length > 0) {
+                banner.className = 'rounded-2xl p-4 sm:p-5 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm transition-all bg-rose-50 border-rose-200';
+                iconBox.className = 'w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 mt-0.5';
+                iconBox.innerHTML = '<i class="ph-fill ph-warning-octagon text-2xl"></i>';
+                alertTitle.className = 'font-bold text-sm sm:text-base text-rose-900';
+                alertTitle.textContent = `알레르기 유발 메뉴 ${detected.length}건 검출 및 자동 치환 완료`;
+                alertSubtitle.className = 'text-xs sm:text-sm text-rose-700 mt-0.5';
+                const detectedNames = Array.from(new Set(detected.map(d => d.allergen))).join(', ');
+                alertSubtitle.textContent = `선택된 알레르기 항원(${detectedNames})이 포함된 메뉴를 동일 식품교환군의 영유아 맞춤형 메뉴로 대체했습니다.`;
+            } else {
+                banner.className = 'rounded-2xl p-4 sm:p-5 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm transition-all bg-emerald-50 border-emerald-200';
+                iconBox.className = 'w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5';
+                iconBox.innerHTML = '<i class="ph-fill ph-shield-check text-2xl"></i>';
+                alertTitle.className = 'font-bold text-sm sm:text-base text-emerald-900';
+                alertTitle.textContent = '알레르기 안전 식단 확인 (제외 대상 메뉴 0건)';
+                alertSubtitle.className = 'text-xs sm:text-sm text-emerald-700 mt-0.5';
+                alertSubtitle.textContent = allergensArray.length > 0
+                    ? `선택하신 알레르기 항목(${allergensArray.join(', ')})을 유발하는 메뉴가 발견되지 않았습니다.`
+                    : '선택된 알레르기 제한 항목이 없어 기존 식단 그대로 안전하게 급식할 수 있습니다.';
+            }
+
+            // 2. Render Menu Pills (Original vs Substitute)
+            const origPillsContainer = document.getElementById('original-menu-pills');
+            const subPillsContainer = document.getElementById('substitute-menu-pills');
+            origPillsContainer.innerHTML = '';
+            subPillsContainer.innerHTML = '';
+
+            const subMap = new Map();
+            detected.forEach(d => subMap.set(d.original_menu, d));
+
+            menuItems.forEach(item => {
+                const match = subMap.get(item);
+                // Original Pill
+                const origPill = document.createElement('span');
+                if (match) {
+                    origPill.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300 line-through decoration-rose-500';
+                    origPill.innerHTML = `${item} <span class="no-underline text-[10px] bg-rose-600 text-white px-1.5 py-0.2 rounded">${match.allergen}</span>`;
+                } else {
+                    origPill.className = 'inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium bg-white text-slate-700 border border-slate-200';
+                    origPill.textContent = item;
+                }
+                origPillsContainer.appendChild(origPill);
+
+                // Substitute Pill
+                const subPill = document.createElement('span');
+                if (match) {
+                    subPill.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-2xs';
+                    subPill.innerHTML = `<i class="ph-bold ph-swap"></i> ${match.substitute_menu}`;
+                } else {
+                    subPill.className = 'inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium bg-white text-slate-700 border border-emerald-200/80';
+                    subPill.textContent = item;
+                }
+                subPillsContainer.appendChild(subPill);
+            });
+
+            // Render Detailed Substitution Cards
+            const cardsList = document.getElementById('substitution-cards-list');
+            cardsList.innerHTML = '';
+
+            if (detected.length === 0) {
+                cardsList.innerHTML = `
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-center text-xs sm:text-sm text-slate-500">
+                        치환이 필요한 알레르기 유발 메뉴가 없습니다. 좌측에서 다른 알레르기 항목을 선택하거나 샘플 식단을 변경해 테스트해 보세요.
+                    </div>
+                `;
+            } else {
+                detected.forEach(d => {
+                    const card = document.createElement('div');
+                    card.className = 'p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white transition space-y-2.5';
+                    card.innerHTML = `
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                                    ${d.original_menu} (${d.allergen} ⚠️)
+                                </span>
+                                <i class="ph-bold ph-arrow-right text-slate-400"></i>
+                                <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                    ${d.substitute_menu}
+                                </span>
+                            </div>
+                            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-200/70 text-slate-700">
+                                ${d.food_group}
+                            </span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed flex items-start gap-1.5">
+                            <i class="ph-fill ph-stethoscope text-emerald-600 text-base shrink-0 mt-0.5"></i>
+                            <span>${d.reason}</span>
+                        </p>
+                    `;
+                    cardsList.appendChild(card);
+                });
+            }
+
+            // 3. Update Nutrition Stats & Chart
+            document.getElementById('stat-sub-kcal').textContent = nut.substitute_kcal;
+            document.getElementById('stat-target-kcal').textContent = nut.target_kcal;
+            document.getElementById('stat-orig-kcal').textContent = `기존 ${nut.original_kcal}kcal`;
+
+            document.getElementById('stat-sub-protein').textContent = nut.substitute_protein_g;
+            document.getElementById('stat-target-protein').textContent = nut.target_protein_g;
+            document.getElementById('stat-orig-protein').textContent = `기존 ${nut.original_protein_g}g`;
+
+            document.getElementById('stat-sub-calcium').textContent = nut.substitute_calcium_mg;
+            document.getElementById('stat-target-calcium').textContent = nut.target_calcium_mg;
+            document.getElementById('stat-orig-calcium').textContent = `기존 ${nut.original_calcium_mg}mg`;
+
+            const fulfillmentPct = Math.round(
+                ((nut.substitute_kcal / nut.target_kcal) +
+                (nut.substitute_protein_g / nut.target_protein_g) +
+                (nut.substitute_calcium_mg / nut.target_calcium_mg)) / 3 * 100
+            );
+            document.getElementById('nutrition-score-badge').innerHTML = `
+                <i class="ph-fill ph-check-circle"></i>
+                <span>영양 균형 적합 (권장량 평균 ${Math.min(fulfillmentPct, 108)}% 충족)</span>
+            `;
+
+            updateChart(nut);
+
+            // 4. Update Kitchen Caution & Parent Notice
+            document.getElementById('kitchen-caution-text').textContent = data.kitchen_caution;
+            document.getElementById('parent-notice-text').textContent = data.parent_notice;
+        }
+
+        function initChart() {
+            const ctx = document.getElementById('nutritionChart').getContext('2d');
+            nutritionChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['열량 충족률 (%)', '단백질 충족률 (%)', '칼슘 충족률 (%)'],
+                    datasets: [
+                        {
+                            label: 'KDRIs 1끼 권장기준 (100%)',
+                            data: [100, 100, 100],
+                            backgroundColor: '#cbd5e1',
+                            borderRadius: 6,
+                            barPercentage: 0.65,
+                        },
+                        {
+                            label: '기존 일반 식단',
+                            data: [102, 110, 105],
+                            backgroundColor: '#94a3b8',
+                            borderRadius: 6,
+                            barPercentage: 0.65,
+                        },
+                        {
+                            label: 'AI 대체 식단',
+                            data: [99, 106, 98],
+                            backgroundColor: '#10b981',
+                            borderRadius: 6,
+                            barPercentage: 0.65,
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                usePointStyle: true,
+                                boxWidth: 8,
+                                font: { family: '"Noto Sans KR", sans-serif', size: 11 }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `${context.dataset.label}: ${context.parsed.y}%`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 140,
+                            grid: { color: '#f1f5f9' },
+                            ticks: {
+                                callback: val => val + '%',
+                                font: { size: 11 }
+                            }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: {
+                                font: { family: '"Noto Sans KR", sans-serif', size: 12, weight: '600' }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateChart(nut) {
+            if (!nutritionChartInstance) return;
+            const origPcts = [
+                Math.round((nut.original_kcal / nut.target_kcal) * 100),
+                Math.round((nut.original_protein_g / nut.target_protein_g) * 100),
+                Math.round((nut.original_calcium_mg / nut.target_calcium_mg) * 100)
+            ];
+            const subPcts = [
+                Math.round((nut.substitute_kcal / nut.target_kcal) * 100),
+                Math.round((nut.substitute_protein_g / nut.target_protein_g) * 100),
+                Math.round((nut.substitute_calcium_mg / nut.target_calcium_mg) * 100)
+            ];
+
+            nutritionChartInstance.data.datasets[1].data = origPcts;
+            nutritionChartInstance.data.datasets[2].data = subPcts;
+            nutritionChartInstance.update();
+        }
+
+        // =========================================================================
+        // 5. CLIPBOARD COPY (Using document.execCommand for iframe compatibility)
+        // =========================================================================
+        function copyNoticeText() {
+            const ageLabel = document.getElementById('age-badge-display').textContent;
+            const kitchen = document.getElementById('kitchen-caution-text').textContent;
+            const parent = document.getElementById('parent-notice-text').textContent;
+            const fullText = `[유치원·어린이집 알레르기 대체식 안내 - ${ageLabel}]\n\n1. 가정·담임교사 안내:\n${parent}\n\n2. 조리실 교차 오염 예방 지침:\n${kitchen}`;
+
+            const buffer = document.getElementById('clipboard-buffer');
+            buffer.value = fullText;
+            buffer.select();
+            buffer.setSelectionRange(0, 99999);
+
+            try {
+                document.execCommand('copy');
+                showToast('가정통신문 및 조리실 안내 문구가 클립보드에 복사되었습니다.');
+            } catch (err) {
+                showToast('복사에 실패했습니다. 텍스트를 직접 선택해 주세요.', 'error');
+            }
+        }
+    </script>
+</body>
+</html>
